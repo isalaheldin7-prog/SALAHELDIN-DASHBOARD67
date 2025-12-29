@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Trading Journal Pro</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root{
+ --bg:#020617;--card:#0f172a;--side:#020617;
+ --accent:#22c55e;--danger:#ef4444;--warn:#eab308;
+ --text:#e5e7eb;--muted:#94a3b8;
+}
+*{box-sizing:border-box}
+body{margin:0;font-family:Cairo;background:var(--bg);color:var(--text)}
+
+.menu-btn{
+ position:fixed;top:10px;left:10px;
+ font-size:22px;cursor:pointer;
+ background:var(--card);padding:6px 12px;
+ border-radius:8px;z-index:999
+}
+
+.sidebar{
+ position:fixed;top:0;left:-260px;width:260px;height:100%;
+ background:var(--side);padding:20px;
+ transition:.3s;overflow-y:auto
+}
+.sidebar.show{left:0}
+.sidebar button{
+ width:100%;margin:6px 0;padding:10px;
+ background:#111827;border:none;color:#fff;
+ border-radius:6px;cursor:pointer;text-align:right
+}
+
+.main{padding:10px}
+.card{
+ background:var(--card);
+ padding:10px;border-radius:12px;
+ margin-bottom:10px
+}
+.hidden{display:none}
+
+.cards{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+ gap:8px
+}
+.stat{border-right:3px solid var(--accent);padding-right:6px}
+.stat.red{border-color:var(--danger)}
+
+.form{
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(120px,1fr));
+ gap:6px
+}
+.form input,.form select,.form textarea{
+ padding:6px;border-radius:6px;
+ background:#1f2937;border:none;color:#fff
+}
+.form button{
+ grid-column:1/-1;background:var(--accent);
+ padding:8px;border:none;border-radius:6px;
+ font-weight:bold;cursor:pointer
+}
+
+/* Trade Log */
+#log table{width:100%;border-collapse:collapse;display:block}
+#log thead,#log tbody{display:block}
+#log tbody{max-height:220px;overflow-y:auto}
+#log th,#log td{
+ padding:4px;text-align:center;
+ border-bottom:1px solid #333;font-size:12px
+}
+#log button{
+ background:none;border:none;color:#ef4444;cursor:pointer
+}
+
+/* Calendar */
+.calendar{
+ display:grid;
+ grid-template-columns:repeat(7,1fr);
+ gap:4px;margin-top:8px
+}
+.day{
+ background:#020617;padding:6px;
+ border-radius:6px;text-align:center;
+ font-size:12px;white-space:pre-line
+}
+.day.win{background:#14532d}
+.day.loss{background:#7f1d1d}
+.day-name{text-align:center;color:var(--accent)}
+
+.cal-nav{text-align:center;margin-bottom:5px}
+.cal-nav button{
+ padding:4px 8px;margin:0 4px;
+ background:#111827;border:none;
+ color:#fff;border-radius:4px;cursor:pointer
+}
+
+/* Gauge */
+.gauge-wrap{
+ display:flex;gap:20px;
+ justify-content:center;margin-top:20px
+}
+.gauge{
+ position:relative;width:160px;height:80px;overflow:hidden
+}
+.arc{
+ position:absolute;width:160px;height:160px;
+ border-radius:50%;top:0;left:0;
+ clip-path:inset(0 0 50% 0)
+}
+.needle{
+ position:absolute;width:2px;height:70px;
+ background:#fff;bottom:0;left:50%;
+ transform-origin:bottom;transform:rotate(0deg)
+}
+.gauge-label{
+ text-align:center;font-size:12px;
+ margin-top:60px;color:var(--muted)
+}
+</style>
+</head>
+
+<body>
+
+<span class="menu-btn" onclick="toggleMenu()">☰</span>
+
+<div class="sidebar" id="sidebar">
+ <button onclick="show('dash')">Dashboard</button>
+ <button onclick="show('add')">Add Trade</button>
+ <button onclick="show('log')">Trade Log</button>
+ <button onclick="show('chart')">Chart</button>
+ <button onclick="show('calendar')">Calendar</button>
+ <button onclick="show('settings')">Settings</button>
+ <button onclick="show('ai')">AI Assistant</button>
+</div>
+
+<div class="main">
+
+<!-- DASHBOARD -->
+<div id="dash" class="card">
+<h3>Dashboard</h3>
+<div class="cards">
+ <div class="stat"><small>Capital</small><h2 id="capDash">0</h2></div>
+ <div class="stat"><small>PnL %</small><h2 id="netDash">0%</h2></div>
+ <div class="stat red"><small>Max DD</small><h2 id="ddDash">0%</h2></div>
+</div>
+</div>
+
+<!-- ADD TRADE -->
+<div id="add" class="card hidden">
+<h3>Add Trade</h3>
+<div class="form">
+ <input type="date" id="date">
+ <input type="time" id="entryTime">
+ <input type="time" id="exitTime">
+ <input type="text" id="symbol" placeholder="Symbol">
+ <select id="market"><option>Futures</option><option>Forex</option></select>
+ <select id="session"><option>NY</option><option>LON</option><option>ASIAN</option></select>
+ <input type="text" id="strategy" placeholder="Strategy">
+ <input type="number" id="size" placeholder="Size">
+ <input type="number" id="entry" placeholder="Entry">
+ <input type="number" id="exit" placeholder="Exit">
+ <select id="side"><option>Buy</option><option>Sell</option></select>
+ <input type="number" id="pnl" placeholder="PnL" readonly>
+ <button onclick="addTrade()">Save Trade</button>
+</div>
+</div>
+
+<!-- LOG -->
+<div id="log" class="card hidden">
+<h3>Trade Log</h3>
+<table>
+<thead>
+<tr>
+<th>Date</th><th>Time</th><th>Symbol</th>
+<th>Session</th><th>Side</th>
+<th>PnL</th><th>✖</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+
+<!-- CHART -->
+<div id="chart" class="card hidden">
+<h3>Equity Curve</h3>
+<canvas id="equity"></canvas>
+
+<div class="gauge-wrap">
+ <div class="gauge">
+  <div class="arc" id="bsArc"></div>
+  <div class="needle" id="bsNeedle"></div>
+  <div class="gauge-label">Buy / Sell</div>
+ </div>
+ <div class="gauge">
+  <div class="arc" id="plArc"></div>
+  <div class="needle" id="plNeedle"></div>
+  <div class="gauge-label">Profit / Loss</div>
+ </div>
+</div>
+</div>
+
+<!-- CALENDAR -->
+<div id="calendar" class="card hidden">
+<div class="cal-nav">
+ <button onclick="prevMonth()">‹</button>
+ <span id="calMonth"></span>
+ <button onclick="nextMonth()">›</button>
+</div>
+<div class="calendar" id="cal"></div>
+</div>
+
+<!-- SETTINGS -->
+<div id="settings" class="card hidden">
+<h3>Settings</h3>
+<div class="form">
+ <input type="number" id="capital" placeholder="Capital">
+ <input type="number" id="payout" placeholder="Payout %">
+</div>
+<button onclick="saveSettings()">Save</button>
+</div>
+
+<!-- AI -->
+<div id="ai" class="card hidden">
+<h3>AI Assistant</h3>
+<textarea rows="3" placeholder="حلل صفقاتي..."></textarea>
+<button onclick="askAI()">Ask AI</button>
+<div id="aiOut"></div>
+</div>
+
+</div>
+
+<script>
+let trades=JSON.parse(localStorage.getItem("trades"))||[];
+let capital=+localStorage.getItem("capital")||1000;
+let payout=+localStorage.getItem("payout")||1;
+let chart,calDate=new Date();
+
+capDash.textContent=capital;
+
+["entry","exit","side"].forEach(id=>{
+ document.getElementById(id).addEventListener("input",calcPnL)
+});
+
+function calcPnL(){
+ if(entry.value && exit.value){
+  let raw=(exit.value-entry.value)*(side.value==="Buy"?1:-1);
+  pnl.value=(capital*(raw/entry.value)*payout).toFixed(2);
+ }
+}
+
+function addTrade(){
+ trades.push({
+  date:date.value,
+  time:entryTime.value+"-"+exitTime.value,
+  symbol:symbol.value,
+  session:session.value,
+  side:side.value,
+  size:+size.value,
+  pnl:+pnl.value
+ });
+ localStorage.setItem("trades",JSON.stringify(trades));
+ renderAll(); show("log");
+}
+
+function delTrade(i){
+ trades.splice(i,1);
+ localStorage.setItem("trades",JSON.stringify(trades));
+ renderAll();
+}
+
+function renderAll(){
+ let acc=capital,peak=capital,dd=0,net=0;
+ tbody.innerHTML=""; let eq=[];
+ trades.forEach((t,i)=>{
+  acc+=t.pnl; net+=t.pnl;
+  peak=Math.max(peak,acc);
+  dd=Math.min(dd,acc-peak);
+  eq.push(acc);
+  tbody.innerHTML+=`
+  <tr>
+   <td>${t.date}</td><td>${t.time}</td>
+   <td>${t.symbol}</td><td>${t.session}</td>
+   <td>${t.side}</td>
+   <td style="color:${t.pnl>=0?'#22c55e':'#ef4444'}">${t.pnl}</td>
+   <td><button onclick="delTrade(${i})">✖</button></td>
+  </tr>`;
+ });
+ netDash.textContent=(net/capital*100).toFixed(2)+"%";
+ ddDash.textContent=(dd/capital*100).toFixed(2)+"%";
+ renderChart(eq); renderCalendar(); updateGauges();
+}
+
+function renderChart(eq){
+ if(chart) chart.destroy();
+ chart=new Chart(equity,{
+  type:"line",
+  data:{labels:eq.map((_,i)=>i+1),
+   datasets:[
+    {label:"Equity",data:eq,borderColor:"#22c55e"},
+    {label:"Capital",data:eq.map(()=>capital),borderColor:"#eab308",borderDash:[5,5]}
+   ]}
+ });
+}
+
+function updateGauges(){
+ let buy=0,sell=0,win=0,loss=0;
+ trades.forEach(t=>{
+  t.side==="Buy"?buy+=Math.abs(t.pnl):sell+=Math.abs(t.pnl);
+  t.pnl>=0?win+=t.pnl:loss+=Math.abs(t.pnl);
+ });
+ let bs=buy+sell||1, pl=win+loss||1;
+ let bsA=(buy/bs)*180, plA=(win/pl)*180;
+ bsNeedle.style.transform=`rotate(${bsA-90}deg)`;
+ plNeedle.style.transform=`rotate(${plA-90}deg)`;
+ bsArc.style.background=`conic-gradient(#22c55e 0 ${bsA}deg,#ef4444 ${bsA}deg 180deg)`;
+ plArc.style.background=`conic-gradient(#22c55e 0 ${plA}deg,#ef4444 ${plA}deg 180deg)`;
+}
+
+function renderCalendar(){
+ cal.innerHTML="";
+ let y=calDate.getFullYear(),m=calDate.getMonth();
+ calMonth.textContent=`${y}-${m+1}`;
+ ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"]
+ .forEach(d=>cal.innerHTML+=`<div class="day-name">${d}</div>`);
+ let f=new Date(y,m,1).getDay();
+ for(let i=0;i<f;i++) cal.innerHTML+=`<div></div>`;
+ let days=new Date(y,m+1,0).getDate();
+ for(let d=1;d<=days;d++){
+  let sum=trades.filter(t=>{
+   let dt=new Date(t.date);
+   return dt.getFullYear()==y&&dt.getMonth()==m&&dt.getDate()==d
+  }).reduce((a,b)=>a+b.pnl,0);
+  cal.innerHTML+=`<div class="day ${sum>0?'win':sum<0?'loss':''}">${d}\n${sum.toFixed(2)}</div>`;
+ }
+}
+
+function prevMonth(){calDate.setMonth(calDate.getMonth()-1);renderCalendar()}
+function nextMonth(){calDate.setMonth(calDate.getMonth()+1);renderCalendar()}
+
+function saveSettings(){
+ capital=+capital.value||capital;
+ payout=+payout.value||payout;
+ localStorage.setItem("capital",capital);
+ localStorage.setItem("payout",payout);
+ capDash.textContent=capital;
+ renderAll();
+}
+
+function askAI(){
+ aiOut.textContent="الذكاء الاصطناعي يحتاج Backend. هذا زر تجريبي فقط";
+}
+
+function show(id){
+ document.querySelectorAll(".card").forEach(c=>c.classList.add("hidden"));
+ document.getElementById(id).classList.remove("hidden");
+}
+function toggleMenu(){sidebar.classList.toggle("show")}
+
+renderAll();
+</script>
+</body>
+</html>
